@@ -45,6 +45,12 @@
     #formDinas .manual-rupiah-note.is-visible {
       display: block;
     }
+
+    #tableUangMakan th.col-ket,
+    #tableUangMakan td.col-ket {
+      width: 1%;
+      white-space: nowrap;
+    }
   </style>
 @endpush
 
@@ -186,7 +192,7 @@
             <table class="table" id="tableUangMakan">
               <thead>
                 <tr>
-                  <th style="width:14%">Keterangan</th>
+                  <th class="col-ket">Keterangan</th>
                   <th style="width:16%">Kota <span class="hint">(otomatis)</span></th>
                   <th>Tanggal</th>
                   <th style="width:8%">Hari</th>
@@ -365,6 +371,16 @@
         return '';
     }
 
+    function isWilayahTanpaSnack(kota, wilayah) {
+        const k = String(kota || '').toLowerCase();
+        const daerahBebasSnack = ['kudus', 'jepara', 'demak', 'pati', 'rembang', 'blora'];
+
+        if (daerahBebasSnack.some(d => k.includes(d))) return true;
+        if (wilayah === 'Kudus' || wilayah === 'Kars. Pati') return true;
+
+        return false;
+    }
+
     function jumlahHari(selectedDates) {
         if (!selectedDates.length) return 0;
         if (selectedDates.length === 1) return 1;
@@ -383,6 +399,25 @@
         group.find('.um-hari-makan')
             .val(jumlahHari(instance.selectedDates))
             .trigger('change');
+    }
+
+    function sinkronBarisSnack(group, kota, wilayah) {
+        const snackRow = group.find('tr.um-snack-row');
+        if (!snackRow.length) return;
+
+        const tanpaSnack = isWilayahTanpaSnack(kota, wilayah);
+        const sectionAktif = $('#jenisFormSelect').val() === 'uang_makan';
+
+        if (tanpaSnack) {
+            snackRow.hide();
+            snackRow.find('input, select, textarea').prop('disabled', true);
+        } else {
+            snackRow.show();
+            snackRow.find('input, select, textarea').prop('disabled', !sectionAktif);
+
+            const nominalSnack = parseFloat(snackRow.find('.um-nominal-snack').val()) || 0;
+            snackRow.find('.um-total-snack').val(nominalSnack);
+        }
     }
 
     function applyDateRestrictions() {
@@ -502,6 +537,16 @@
                 .find('input, select, textarea, button')
                 .prop('disabled', false);
         }
+
+        // Pastikan baris snack untuk Kudus, Jepara, Demak, Pati, Rembang, Blora tetap tersembunyi dan disabled.
+        $('#tableUangMakan tbody.um-group').each(function() {
+            const group = $(this);
+            sinkronBarisSnack(
+                group,
+                group.find('.input-kota-um').val(),
+                group.find('.row-wilayah').val()
+            );
+        });
     }
 
     $('#jenisFormSelect').on('change', aturSectionAktif);
@@ -520,7 +565,7 @@
         let grandTotal = 0;
         let isReimburse = false;
 
-        $('#tableUangMakan .um-total, #tableUangMakan .um-total-snack').each(function() {
+        $('#tableUangMakan .um-total:enabled, #tableUangMakan .um-total-snack:enabled').each(function() {
             const val = $(this).val();
 
             if (val === 'REIMBURSE' || val === 'REIMBURSEMENT') {
@@ -605,9 +650,9 @@
             html = `
                 <tbody class="um-group">
                     <tr>
-                        <td>
-                            <input type="text" name="um_ket[]" class="cell-readonly"
-                                   value="Uang Makan" readonly required>
+                        <td class="col-ket">
+                            Uang Makan
+                            <input type="hidden" name="um_ket[]" value="Uang Makan">
                         </td>
                         <td>
                             <input type="text" name="um_kota[]" class="input-kota-um"
@@ -634,9 +679,9 @@
                         </td>
                     </tr>
                     <tr class="um-snack-row">
-                        <td>
-                            <input type="text" name="um_ket[]" class="cell-readonly"
-                                   value="Uang Snack" readonly required>
+                        <td class="col-ket" style="color:#64748b">
+                            Uang Snack
+                            <input type="hidden" name="um_ket[]" value="Uang Snack">
                         </td>
                         <td>
                             <input type="text" name="um_kota[]" class="kota-snack cell-readonly"
@@ -671,6 +716,12 @@
                 .val($('#kotaTujuanGlobal').val())
                 .trigger('blur');
 
+            sinkronBarisSnack(
+                newContainer,
+                newContainer.find('.input-kota-um').val(),
+                newContainer.find('.row-wilayah').val()
+            );
+
             hitungGrandTotalUM();
         }
 
@@ -704,6 +755,9 @@
 
         if (wilayah) {
             group.find('.row-wilayah').val(wilayah).trigger('change');
+        } else {
+            sinkronBarisSnack(group, kota, '');
+            hitungGrandTotalUM();
         }
     });
 
@@ -746,9 +800,14 @@
         }
 
         if (tr.closest('tbody.um-group').length) {
+            const group = tr.closest('tbody.um-group');
+
             tr.find('.um-nominal')
                 .val(tarif ? tarif.um : '')
                 .trigger('change');
+
+            sinkronBarisSnack(group, group.find('.input-kota-um').val(), wilayah);
+            hitungGrandTotalUM();
         }
     });
 
